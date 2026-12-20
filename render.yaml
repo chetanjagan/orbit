@@ -1,0 +1,12 @@
+# Render Blueprint for ORBIT: a plain static site, nothing to build.
+# Render reads this file when you connect the repo as a Blueprint.
+services:
+  - type: web
+    runtime: static
+    name: orbit
+    buildCommand: echo "No build step: ORBIT is plain HTML, CSS and JavaScript"
+    staticPublishPath: ./
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff

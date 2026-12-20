@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBIT — JavaScript visualizer</title>
+<meta name="claude:search" content="An interactive, step-by-step JavaScript runtime visualizer: pick a scenario from a space-tracker app and step through it while the call stack, Web APIs, microtask and macrotask queues, event loop, console and memory (scopes and closures) update with a plain-English explanation of each step. Covers the call stack, event loop ordering, fetch with async/await, polling with error handling, and closures.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<style>
+.top{background:var(--blue);color:#fff}
+.bar{display:flex;align-items:center;gap:16px;min-height:64px;flex-wrap:wrap}
+.logo{font:700 22px/1 var(--head);display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo i{width:12px;height:12px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 4px #ff5a1f40}
+.logo small{font:500 16px var(--head);opacity:.8}
+.back{font-weight:600}
+.intro{background:var(--blue);color:#fff;padding:4px 0 0}
+.intro h1{font-size:clamp(30px,4.4vw,48px);max-width:22ch;margin:12px 0 18px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:16px;scroll-snap-type:x mandatory}
+.tabs button{flex:none;scroll-snap-align:start;border-color:#ffffff70;color:#fff}
+.tabs button[aria-selected=true]{background:#fff;color:var(--blue);border-color:#fff}
+</style>
+<header class="top">
+  <div class="wrap bar">
+    <div class="logo"><i></i>ORBIT <small>/ engine room</small></div>
+    <a class="back" href="index.html">← Back to the tracker</a>
+  </div>
+</header>
+<section class="intro">
+  <div class="wrap">
+    <h1>Watch JavaScript think, one step at a time</h1>
+    <div class="tabs" id="tabs" role="tablist"></div>
+  </div>
+</section>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px;padding-block:24px 48px;align-items:start}
+@media(max-width:960px){.stage{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;transition:border-color .3s,box-shadow .3s}
+.panel.changed{border-color:var(--orange);box-shadow:0 0 0 3px #ff5a1f26}
+.panel h2{font:700 13px/1 var(--head);color:var(--dim);margin-bottom:10px;display:flex;justify-content:space-between;gap:8px}
+.panel h2 em{font-style:normal;font-weight:500}
+.left{display:flex;flex-direction:column;gap:14px}
+#code{margin:0;font:14px/1.7 var(--mono);counter-reset:ln}
+#code div{padding:0 10px 0 0;border-radius:6px;white-space:pre;display:flex}
+#code div::before{counter-increment:ln;content:counter(ln);width:2.4em;flex:none;text-align:right;padding-right:12px;color:var(--dim);opacity:.6}
+#code div.on{background:color-mix(in srgb,var(--orange) 18%,transparent);box-shadow:inset 3px 0 var(--orange)}
+.k{color:var(--violet)}.s{color:var(--mint)}.c{color:var(--sky)}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ctrl .count{margin-left:auto;font:600 14px var(--mono);color:var(--dim)}
+.prog{height:6px;border-radius:9px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--orange);transition:width .25s}
+.explain{background:var(--blue);color:#fff;border:0;padding:20px 22px}
+.explain h3{font-size:clamp(22px,2.4vw,28px);margin-bottom:10px}
+.explain p{margin:0;font-size:17px;line-height:1.6;max-width:62ch}
+.quiz{border:1.5px dashed var(--orange)}
+.quiz p{margin:0 0 10px;font-weight:600}
+.quiz .opts{display:flex;gap:8px;flex-wrap:wrap}
+.quiz .opts button{font-family:var(--mono)}
+.quiz .opts button.right{background:#1aa86a;border-color:#1aa86a;color:#fff}
+.quiz .opts button.wrong{background:#e5383b;border-color:#e5383b;color:#fff}
+.quiz .res{margin-top:10px;font-size:15px}
+.keys{font-size:13px;color:var(--dim)}
+</style>
+<main class="wrap stage">
+  <div class="left">
+    <div class="panel" id="p-code"><h2>Code <em id="blurb"></em></h2><pre id="code"></pre></div>
+    <div class="ctrl">
+      <button id="prev" aria-label="Previous step">← Back</button>
+      <button id="play" class="solid">▶ Play</button>
+      <button id="next">Next →</button>
+      <button id="reset">Restart</button>
+      <span class="count" id="count">1 / 1</span>
+    </div>
+    <div class="prog"><i id="prog"></i></div>
+    <div class="panel quiz" id="quiz" hidden></div>
+    <div class="panel explain" aria-live="polite"><h3 id="title"></h3><p id="note"></p></div>
+    <p class="keys">Keyboard: ← → to step, Space to play or pause.</p>
+  </div>
+
+<style>
+.rt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media(max-width:560px){.rt{grid-template-columns:minmax(0,1fr)}}
+.wide{grid-column:1/-1}
+.items{display:flex;flex-direction:column;gap:6px;min-height:44px;font:13.5px/1.35 var(--mono)}
+.items .it{padding:9px 11px;border-radius:9px;overflow-wrap:anywhere}
+.items .it.new{animation:pop .45s}
+@keyframes pop{from{transform:translateY(-8px);opacity:0}}
+.items .none{color:var(--dim);font-style:italic;padding:9px 0}
+#stack .it{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+#stack .it:first-child{background:var(--orange);color:#fff}
+#web .it{background:color-mix(in srgb,var(--sky) 16%,transparent);color:var(--sky)}
+#micro .it{background:color-mix(in srgb,var(--mint) 16%,transparent);color:var(--mint)}
+#macro .it{background:color-mix(in srgb,var(--violet) 16%,transparent);color:var(--violet)}
+#out{background:#0a0c18;color:#d8dcf5;border-radius:10px;padding:10px 12px;min-height:44px;font:13.5px/1.6 var(--mono)}
+#out div::before{content:'› ';color:var(--orange)}
+#out .new{animation:pop .45s}
+#loop{display:block;width:100%;max-width:240px;margin:0 auto}
+#loop text{font:600 12px var(--head);fill:var(--dim)}
+#loop .on text{fill:var(--ink)}
+#loop .node circle{fill:var(--panel);stroke:var(--line);stroke-width:2;transition:fill .3s,stroke .3s}
+#loop .on circle{fill:var(--orange);stroke:var(--orange)}
+#sat{transition:transform .6s cubic-bezier(.5,0,.3,1)}
+.mem{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}
+.box{border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;font:13px/1.5 var(--mono)}
+.box b{display:block;font:700 13px var(--head);margin-bottom:4px}
+.box b small{font-weight:500;color:var(--dim)}
+.box.closure{border-color:var(--violet)}
+.box.suspended{border-style:dashed;opacity:.75}
+.box div{display:flex;justify-content:space-between;gap:10px}
+.box span:last-child{text-align:right;overflow-wrap:anywhere;color:var(--sky)}
+</style>
+  <div class="rt">
+    <div class="panel" id="p-stack"><h2>Call stack <em>top runs</em></h2><div class="items" id="stack"></div></div>
+    <div class="panel" id="p-web"><h2>Web APIs <em>browser, off-thread</em></h2><div class="items" id="web"></div></div>
+    <div class="panel" id="p-micro"><h2>Microtask queue <em>promises, first</em></h2><div class="items" id="micro"></div></div>
+    <div class="panel" id="p-macro"><h2>Macrotask queue <em>timers, events</em></h2><div class="items" id="macro"></div></div>
+    <div class="panel" id="p-loop"><h2>Event loop <em id="phase"></em></h2>
+      <svg id="loop" viewBox="0 0 240 200" aria-label="Event loop phase diagram">
+        <circle cx="120" cy="100" r="70" fill="none" stroke="var(--line)" stroke-width="2" stroke-dasharray="3 6"/>
+        <g class="node" data-p="task"><circle cx="120" cy="30" r="10"/><text x="120" y="12" text-anchor="middle">Run a task</text></g>
+        <g class="node" data-p="micro"><circle cx="190" cy="100" r="10"/><text x="200" y="128" text-anchor="middle">Microtasks</text></g>
+        <g class="node" data-p="render"><circle cx="120" cy="170" r="10"/><text x="120" y="196" text-anchor="middle">Render</text></g>
+        <g class="node" data-p="idle"><circle cx="50" cy="100" r="10"/><text x="42" y="128" text-anchor="middle">Wait</text></g>
+        <g id="sat"><circle r="5" fill="var(--blue)" stroke="#fff" stroke-width="2"/></g>
+      </svg>
+    </div>
+    <div class="panel" id="p-out"><h2>Console</h2><div id="out"></div></div>
+    <div class="panel wide" id="p-mem"><h2>Memory <em>scopes, frames, closures</em></h2><div class="mem" id="mem"></div></div>
+  </div>
+</main>
+
+<script src="js/scenarios.js"></script>
+<script src="js/visualizer.js"></script>
+</body>
+</html>

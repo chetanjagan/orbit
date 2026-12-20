@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBIT — JS Lab</title>
+<meta name="claude:search" content="A hands-on JavaScript lab that runs the ORBIT space tracker's own code: the language patterns the app uses, a map versus for benchmark on the app's real map and orbit data, the app's request queue fetching past space station positions, the app's startup order on the event loop with a main-thread freeze test, and the app's accessible dropdown with a live ARIA inspector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<style>
+.top{background:var(--blue);color:#fff}
+.bar{display:flex;align-items:center;gap:16px;min-height:64px;flex-wrap:wrap}
+.logo{font:700 22px/1 var(--head);display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo i{width:12px;height:12px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 4px #ff5a1f40}
+.logo small{font:500 16px var(--head);opacity:.8}
+.bar a{font-weight:600}
+.intro{background:var(--blue);color:#fff;padding:4px 0 0}
+.intro h1{font-size:clamp(30px,4.4vw,48px);max-width:20ch;margin:12px 0 8px}
+.intro p{margin:0 0 18px;max-width:62ch;opacity:.9}
+.jump{display:flex;gap:8px;overflow-x:auto;padding-bottom:16px;position:sticky;top:0}
+.jump a{flex:none;text-decoration:none;border:1.5px solid #ffffff70;border-radius:999px;padding:11px 16px;font-weight:600;font-size:15px}
+.jump a:hover{background:#fff;color:var(--blue)}
+@media(min-width:900px){.navwrap{position:sticky;top:0;z-index:30;background:var(--blue)}}
+.sec{padding:56px 0;border-bottom:1px solid var(--line)}
+.sec:nth-of-type(even){background:var(--panel)}
+.sec h2{font-size:clamp(28px,4vw,40px);margin-bottom:8px}
+.lead{color:var(--dim);max-width:68ch;margin:0 0 24px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.sec:nth-of-type(even) .box{background:var(--bg)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+pre.code{margin:0;font:13.5px/1.6 var(--mono);background:#0a0c18;color:#d8dcf5;border-radius:12px;padding:14px 16px;overflow-x:auto}
+.code .k{color:#b79bff}.code .s{color:#5fe0a8}.code .c{color:#6b7299}.code .n{color:#ffb38f}
+.out{font:13.5px/1.6 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-height:64px;white-space:pre-wrap;overflow-wrap:anywhere}
+.sec:nth-of-type(even) .out{background:var(--panel)}
+.out .ln::before{content:'› ';color:var(--orange)}
+.tip{font-size:14px;color:var(--dim);margin:10px 0 0}
+html{scroll-padding-top:90px}
+</style>
+<header class="top">
+  <div class="wrap bar">
+    <div class="logo"><i></i>ORBIT <small>/ JS Lab</small></div>
+    <a href="index.html">← Tracker</a>
+    <a href="visualizer.html">Visualizer</a>
+  </div>
+</header>
+<section class="intro">
+  <div class="wrap">
+    <h1>JS Lab: ORBIT's own code, opened up</h1>
+    <p>Every demo here runs the tracker's real functions on its real data. The code blocks are read straight from those functions with <code>fn.toString()</code>, so what you see is exactly what the app runs.</p>
+  </div>
+  <div class="navwrap"><div class="wrap jump">
+    <a href="#patterns">Language patterns</a>
+    <a href="#benchmark">map vs for</a>
+    <a href="#queue">Queued tasks</a>
+    <a href="#event-loop">Event loop</a>
+    <a href="#dropdown">Accessible dropdown</a>
+    <a href="index.html#health">API dashboard ↗</a>
+  </div></div>
+</section>
+
+<!-- ============ 1. PATTERNS ============ -->
+<style>
+.pat{display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:820px){.pat{grid-template-columns:minmax(0,1fr)}}
+.plist{display:flex;flex-direction:column;gap:4px}
+@media(max-width:820px){.plist{flex-direction:row;overflow-x:auto;padding-bottom:6px}.plist button{flex:none}}
+.plist button{justify-content:flex-start;text-align:left;border:0;border-radius:10px;font-size:15px;padding:0 14px;display:flex;align-items:center}
+.plist button[aria-selected=true]{background:var(--blue);color:#fff}
+.pdetail{display:grid;gap:12px}
+.pdetail h3{font-size:24px}
+.pdetail .why{margin:0;color:var(--dim)}
+.drv{font:600 13px var(--mono);color:var(--dim)}
+.pad{height:150px;border-radius:12px;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--blue) 10%,transparent) 0 12px,transparent 12px 24px);border:2px dashed var(--blue);display:grid;place-items:center;font-weight:600;color:var(--dim);touch-action:none}
+.meters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.meters div{border:1px solid var(--line);border-radius:12px;padding:12px}
+.meters strong{display:block;font:700 30px/1 var(--head)}
+.meters span{font-size:13px;color:var(--dim)}
+</style>
+<section class="sec" id="patterns">
+  <div class="wrap">
+    <h2>Language patterns in ORBIT</h2>
+    <p class="lead">Twelve patterns, each one a real function from the tracker. Pick one to see where it lives and why it's there, then press Run to call it.</p>
+    <div class="pat">
+      <div class="plist" id="plist" role="tablist" aria-label="Patterns"></div>
+      <div class="pdetail">
+        <div class="row" style="justify-content:space-between"><h3 id="p-name"></h3><button class="solid" id="p-run">▶ Run</button></div>
+        <p class="why" id="p-why"></p>
+        <span class="tag t-web" id="p-where" style="justify-self:start"></span>
+        <pre class="code" id="p-code"></pre>
+        <small class="drv">What the Run button does:</small>
+        <pre class="code" id="p-driver"></pre>
+        <div id="p-widget"></div>
+        <div class="out" id="p-out" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. BENCHMARK ============ -->
+<style>
+.bench{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:820px){.bench{grid-template-columns:minmax(0,1fr)}}
+.bars{display:grid;gap:12px}
+.bars .b{display:grid;grid-template-columns:90px minmax(0,1fr) 84px;gap:10px;align-items:center;font:14px var(--mono)}
+.bars .track{height:26px;background:var(--line);border-radius:7px;overflow:hidden}
+.bars .fill{height:100%;background:var(--blue);border-radius:7px;transition:width .5s}
+.bars .b.best .fill{background:var(--orange)}
+.bars .b.best strong{color:var(--orange)}
+.bars strong{text-align:right;font-variant-numeric:tabular-nums}
+.prog{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin:14px 0}
+.prog i{display:block;height:100%;width:0;background:var(--orange);transition:width .2s}
+.verdict{font-size:17px;margin:12px 0 0;min-height:1.6em}
+.codes{display:grid;gap:8px}
+.codes small{font:600 13px var(--mono);color:var(--dim)}
+</style>
+<section class="sec" id="benchmark">
+  <div class="wrap">
+    <h2>Benchmark: map vs for, on ORBIT's own work</h2>
+    <p class="lead">Two jobs the tracker really does. <b>Ground track</b>: turn predicted ISS positions from <code>predictTrack()</code> into screen pixels with <code>toX()</code> and <code>toY()</code>. <b>Land dots</b>: build the world map from <code>WORLD_MASK</code>, where the app's <code>landDots()</code> uses <code>forEach</code>. Each loop style does exactly the same work: 2 warm-up rounds, 12 timed rounds, median shown.</p>
+    <div class="bench">
+      <div class="box">
+        <div class="row">
+          <div id="b-op"></div>
+          <div id="b-size"></div>
+          <button class="solid" id="b-run">▶ Run benchmark</button>
+        </div>
+        <div class="prog"><i id="b-prog"></i></div>
+        <div class="bars" id="b-bars"></div>
+        <p class="verdict" id="b-verdict">Press Run. Results depend on your browser and machine.</p>
+      </div>
+      <div class="codes" id="b-codes"></div>
+    </div>
+    <p class="tip">Talking point: <code>for</code> often wins on huge arrays because there's no function call per item. <code>map</code> is shorter, can't forget to <code>push</code>, and returns a NEW array. ORBIT's real data is small (about 100 track points, 7,080 map cells), so the gap is a fraction of a millisecond. That's why the app keeps the readable version.</p>
+  </div>
+</section>
+
+<!-- ============ 3. QUEUE ============ -->
+<style>
+.qgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:900px){.qgrid{grid-template-columns:minmax(0,1fr)}}
+.gantt{display:grid;gap:6px;margin-top:14px}
+.gantt .g{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;align-items:center;font:13px var(--mono)}
+.gantt .lane{position:relative;height:24px;background:var(--line);border-radius:6px;overflow:hidden}
+.gantt .lane i{position:absolute;top:0;bottom:0;border-radius:6px;background:var(--orange)}
+.gantt .lane i.done{background:var(--blue)}
+.gantt .st{font-size:12px;color:var(--dim)}
+.qstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.qstats div{border:1px solid var(--line);border-radius:12px;padding:12px}
+.qstats strong{display:block;font:700 26px/1 var(--head);font-variant-numeric:tabular-nums}
+.qstats span{font-size:13px;color:var(--dim)}
+table.res{width:100%;border-collapse:collapse;font-size:15px;margin-top:12px}
+table.res th,table.res td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+table.res td:nth-child(2),table.res td:nth-child(3){font-variant-numeric:tabular-nums}
+</style>
+<section class="sec" id="queue">
+  <div class="wrap">
+    <h2>Queued tasks: backfilling the ISS trail</h2>
+    <p class="lead">When the tracker starts, <code>backfillTrail()</code> asks the API where the ISS was every 5 minutes for the past 50 minutes. That's 10 requests. The API allows about 1 request per second, so they go through <code>runPool()</code>, a queue with a limit on how many run at once. Change the limit and watch the timeline.</p>
+    <div class="qgrid">
+      <div class="box">
+        <div class="row">
+          <div id="q-limit"></div>
+          <button class="solid" id="q-pool">▶ Run backfillTrail()</button>
+        </div>
+        <div class="qstats">
+          <div><strong id="q-time">0.0 s</strong><span>elapsed</span></div>
+          <div><strong id="q-flight">0</strong><span>requests in flight</span></div>
+          <div><strong id="q-wait">10</strong><span>waiting in queue</span></div>
+        </div>
+        <svg id="q-map" viewBox="0 0 1200 590" style="width:100%;margin-top:14px;border-radius:12px;background:var(--blue);display:block" aria-label="Mini map: each past position appears as its request finishes"></svg>
+        <div class="gantt" id="q-gantt"></div>
+        <p class="tip" id="q-note"></p>
+        <table class="res"><thead><tr><th>Max at once</th><th>Total time</th><th>Peak in flight</th></tr></thead><tbody id="q-res"></tbody></table>
+      </div>
+      <div class="codes" id="q-codes"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4. EVENT LOOP ============ -->
+<style>
+.el{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:900px){.el{grid-template-columns:minmax(0,1fr)}}
+.palette{display:flex;gap:8px;flex-wrap:wrap}
+.palette button{font-family:var(--mono);font-size:14px}
+.prog-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.prog-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;font:13.5px var(--mono);border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px}
+.prog-list li button{min-height:36px;padding:0 12px;font-size:13px;border:0}
+.order{list-style:none;margin:0;padding:0;display:grid;gap:6px;counter-reset:o}
+.order li{counter-increment:o;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;font:14px var(--mono);border-radius:10px;padding:8px 10px;background:var(--bg);animation:in .35s both}
+.sec:nth-of-type(even) .order li{background:var(--panel)}
+.order li::before{content:counter(o);font-weight:700;color:var(--orange)}
+@keyframes in{from{opacity:0;transform:translateX(-10px)}}
+.rule{background:var(--blue);color:#fff;border-radius:14px;padding:16px 18px;margin-top:14px;font-size:16px}
+.rule b{font-family:var(--head)}
+.freeze{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;margin-top:22px;align-items:center}
+@media(max-width:900px){.freeze{grid-template-columns:minmax(0,1fr)}}
+.track{position:relative;height:64px;border-radius:14px;background:var(--blue);overflow:hidden}
+.track i{position:absolute;top:18px;left:0;width:28px;height:28px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 6px #ff5a1f40}
+.fz-stats{display:flex;gap:18px;font:600 14px var(--mono);margin-top:10px;flex-wrap:wrap}
+</style>
+<section class="sec" id="event-loop">
+  <div class="wrap">
+    <h2>Event loop: ORBIT's startup, in order</h2>
+    <p class="lead">Press the button to run the app's real startup call, <code>loadAll()</code>, with every step logged as it happens. Notice the line after the call prints <em>before</em> any data arrives. For a slow, step-by-step version, open the <a href="visualizer.html#fetch-iss">visualizer</a>.</p>
+    <div class="el">
+      <div class="box">
+        <div class="row"><button class="solid" id="el-run">▶ Run startup</button><button id="el-fail" aria-pressed="false">Simulate network failure</button></div>
+        <pre class="code" id="el-code" style="margin-top:14px"></pre>
+      </div>
+      <div>
+        <ol class="order" id="el-order"></ol>
+        <div class="rule"><b>The rule:</b> 1) finish all synchronous code. 2) run EVERY microtask (Promise .then, await). 3) let the browser paint. 4) run ONE macrotask (setTimeout, events, fetch callbacks queued by the browser). Then go back to step 2.</div>
+      </div>
+    </div>
+
+    <div class="freeze">
+      <div class="box">
+        <h3 style="font-size:22px;margin-bottom:6px">Blocking the main thread with real work</h3>
+        <p class="tip" style="margin:0 0 12px">The dot is the ISS, moved with <code>requestAnimationFrame</code> and <code>simulateISS()</code> at 300× speed. The work is the app's real <code>predictTrack()</code>, asked for 120 days of orbit at 1-second steps (about 10 million points). Done in one go, it freezes everything. Done a day at a time, the dot keeps flying.</p>
+        <svg id="fz-map" viewBox="0 0 1200 590" style="width:100%;border-radius:12px;background:var(--blue);display:block"></svg>
+        <div class="fz-stats"><span id="fps">– fps</span><span id="clicks">clicks handled: 0</span><span id="fz-status"></span></div>
+        <div class="row" style="margin-top:12px">
+          <button id="fz-block">Predict 30 days at once</button>
+          <button id="fz-chunk" class="solid">Predict 30 days in chunks</button>
+          <button id="fz-click">Click me while frozen</button>
+        </div>
+      </div>
+      <pre class="code" id="fz-code"></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5. DROPDOWN ============ -->
+<style>
+.dd-demo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:900px){.dd-demo{grid-template-columns:minmax(0,1fr)}}
+.stagebox{min-height:330px;display:grid;gap:18px;align-content:start}
+.compare{display:flex;gap:28px;flex-wrap:wrap;align-items:center}
+.compare select{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink)}
+.attrs{font:13px/1.7 var(--mono)}
+.attrs div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:3px 0}
+.attrs span:last-child{color:var(--sky);text-align:right;overflow-wrap:anywhere}
+.attrs .hot span:last-child{color:var(--orange);font-weight:700}
+.sr{list-style:none;margin:0;padding:0;font:14px/1.5 var(--mono);max-height:220px;overflow:auto;display:grid;gap:4px}
+.sr li{padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--violet) 12%,transparent)}
+.keys{width:100%;border-collapse:collapse;font-size:14px}
+.keys td{padding:7px 6px;border-bottom:1px solid var(--line)}
+.keys kbd{font:600 12px var(--mono);border:1px solid var(--line);border-bottom-width:3px;border-radius:6px;padding:2px 7px;background:var(--panel)}
+.checks{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:15px}
+.checks li::before{content:'✓ ';color:var(--orange);font-weight:700}
+</style>
+<section class="sec" id="dropdown">
+  <div class="wrap">
+    <h2>Accessible dropdown</h2>
+    <p class="lead">These are the tracker's own <code>createDropdown()</code> components: the left one is configured exactly like the tracker's "Update every" control, and the right one is filled with the real upcoming launches. A custom dropdown has to rebuild everything a native <code>&lt;select&gt;</code> gives you for free. Try it with only the keyboard: Tab, ↓, type a letter, Enter, Esc. The inspector watches the left one.</p>
+    <div class="dd-demo">
+      <div class="box stagebox">
+        <div class="compare">
+          <div id="dd-demo"></div>
+          <div id="dd-launch"></div>
+        </div>
+        <p class="tip" id="dd-follow" style="margin:0"></p>
+        <div>
+          <h3 style="font-size:16px;margin-bottom:8px">Live ARIA inspector</h3>
+          <div class="attrs" id="dd-attrs"></div>
+        </div>
+        <ul class="checks">
+          <li>Roles: button with aria-haspopup="listbox", plus listbox and option</li>
+          <li>States: aria-expanded, aria-selected, aria-activedescendant</li>
+          <li>Keyboard: arrows, Home/End, Enter/Space, Esc, Tab, type-ahead</li>
+          <li>Focus goes back to the button when the list closes</li>
+          <li>Visible focus ring, 44 px touch targets, click outside closes</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h3 style="font-size:16px;margin-bottom:8px">Screen reader narration (simulated)</h3>
+        <ul class="sr" id="dd-sr" aria-live="off"><li>Interact with the dropdown…</li></ul>
+        <h3 style="font-size:16px;margin:16px 0 8px">Keyboard map</h3>
+        <table class="keys"><tbody>
+          <tr><td><kbd>↓</kbd> <kbd>↑</kbd> <kbd>Enter</kbd> <kbd>Space</kbd></td><td>on the button: open the list</td></tr>
+          <tr><td><kbd>↓</kbd> <kbd>↑</kbd></td><td>move the highlight</td></tr>
+          <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>first or last option</td></tr>
+          <tr><td><kbd>a</kbd>–<kbd>z</kbd></td><td>jump to an option starting with those letters</td></tr>
+          <tr><td><kbd>Enter</kbd> <kbd>Space</kbd> <kbd>Tab</kbd></td><td>choose and close</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>close without changing</td></tr>
+        </tbody></table>
+        <p class="tip">Source: <code>js/dropdown.js</code>, the same file the tracker loads.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer style="padding:28px 0 40px;color:var(--dim);font-size:14px"><div class="wrap">ORBIT JS Lab · Every demo calls the tracker's real functions. Benchmarks run in your own browser, so the numbers change from machine to machine. If the APIs can't be reached, the app's own fallbacks kick in, and each demo says so.</div></footer>
+
+<script src="js/worldmap.js"></script>
+<script src="js/core.js"></script>
+<script src="js/dropdown.js"></script>
+<script src="js/api.js"></script>
+<script src="js/lab.js"></script>
+</body>
+</html>

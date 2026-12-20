@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBIT — live space tracker</title>
+<meta name="claude:search" content="A live space tracker built in plain JavaScript: a dot-matrix world map shows where the International Space Station is right now, with its trail and predicted path, plus upcoming rocket launches with live countdowns. A behind-the-scenes log tags every sync step, Web API call, microtask and macrotask as it happens, and links to a step-by-step event loop visualizer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<style>
+.top{background:var(--blue);color:var(--blue-ink)}
+.bar{display:flex;align-items:center;gap:16px;min-height:64px;flex-wrap:wrap}
+.logo{font:700 22px/1 var(--head);letter-spacing:.02em;display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo i{width:12px;height:12px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 4px #ff5a1f40}
+.bar nav{display:flex;gap:18px;font-weight:600}
+.bar nav a{text-decoration:none;opacity:.85}
+.bar nav a:hover{opacity:1;text-decoration:underline}
+.top .solid{box-shadow:0 0 0 3px #ffffff30}
+</style>
+<header class="top">
+  <div class="wrap bar">
+    <div class="logo"><i></i>ORBIT</div>
+    <nav><a href="#tracker">Tracker</a><a href="#launches">Launches</a><a href="#health">API health</a><a href="#behind">Behind the scenes</a><a href="lab.html">JS Lab</a></nav>
+    <a href="visualizer.html#fetch-iss"><button class="solid" tabindex="-1">See visualization</button></a>
+  </div>
+</header>
+
+<style>
+.hero{background:var(--blue);color:var(--blue-ink);padding:8px 0 36px}
+.hero h1{font-size:clamp(32px,5vw,52px);max-width:17ch}
+.hero-head{display:flex;justify-content:space-between;align-items:end;gap:16px 32px;flex-wrap:wrap;margin:18px 0 20px}
+.status{display:flex;align-items:center;gap:10px;font:600 14px/1.3 var(--mono)}
+.status b{width:10px;height:10px;border-radius:50%;background:#9aa0c4;flex:none}
+.status.live b{background:#46f0a0;animation:pulse 1.6s infinite}
+.status.model b{background:var(--orange)}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #46f0a033}}
+.mapbox{position:relative;border-radius:18px;background:#1822b0;overflow:hidden}
+#map{display:block;width:100%;height:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:2px;margin-top:2px;border-radius:0 0 18px 18px;overflow:hidden}
+.stats div{background:#1822b0;padding:14px 16px}
+.stats span{display:block;font-size:13px;opacity:.75}
+.stats strong{font:700 clamp(20px,2.6vw,28px)/1.15 var(--head);font-variant-numeric:tabular-nums}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.note{font-size:13px;opacity:.8;margin-top:10px}
+</style>
+<section class="hero" id="tracker">
+  <div class="wrap">
+    <div class="hero-head">
+      <h1>Where is the space station right now?</h1>
+      <div class="status" id="status"><b></b><span>Connecting…</span></div>
+    </div>
+    <div class="mapbox">
+      <svg id="map" viewBox="0 0 1200 590" role="img" aria-label="World map showing the International Space Station's position, recent trail and predicted path"></svg>
+    </div>
+    <div class="stats">
+      <div><span>Latitude</span><strong id="s-lat">–</strong></div>
+      <div><span>Longitude</span><strong id="s-lon">–</strong></div>
+      <div><span>Altitude</span><strong id="s-alt">–</strong></div>
+      <div><span>Speed</span><strong id="s-vel">–</strong></div>
+      <div><span>Since you opened this page</span><strong id="s-km">0 km</strong></div>
+    </div>
+    <div class="controls">
+      <button id="pause">Pause tracking</button>
+      <div id="rate"></div>
+      <button id="now">Fetch now</button>
+    </div>
+    <p class="note">Orange dot: the ISS. Solid line: where it has been. Dashed line: where it goes in the next 95 minutes.</p>
+  </div>
+</section>
+
+<style>
+.sec{padding:56px 0}
+.sec-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.sec h2{font-size:clamp(28px,4vw,40px)}
+.sec-head p{margin:8px 0 0;color:var(--dim);max-width:60ch}
+#search{font:16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);width:min(320px,100%)}
+#search:focus{outline:3px solid var(--orange);outline-offset:1px}
+.launches{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.card .t{font:700 clamp(26px,3vw,34px)/1 var(--head);font-variant-numeric:tabular-nums;color:var(--blue)}
+:root:not([data-theme=light]) .card .t{color:light-dark(var(--blue),#8f98ff)}
+.card .t.soon{color:var(--orange)}
+.card h3{font-size:19px;line-height:1.25}
+.card p{margin:0;color:var(--dim);font-size:14px}
+.card .row{display:flex;gap:8px;flex-wrap:wrap}
+.empty{color:var(--dim)}
+.skel{min-height:170px}.skel i{display:block;height:18px;border-radius:6px;background:linear-gradient(90deg,var(--line),var(--bg),var(--line));background-size:200% 100%;animation:shimmer 1.2s infinite linear}.skel i:first-child{height:32px;width:60%}.skel i:last-child{width:40%}
+@keyframes shimmer{to{background-position:-200% 0}}
+.sample{font-size:13px;color:var(--dim);margin-top:14px}
+</style>
+<section class="sec" id="launches">
+  <div class="wrap">
+    <div class="sec-head">
+      <div>
+        <h2>Next rockets off the pad</h2>
+        <p>Every countdown is its own closure, ticked by one shared <code>setInterval</code>. The search box is debounced, so it filters only after you stop typing.</p>
+      </div>
+      <input id="search" type="search" placeholder="Search rocket, agency, place…" aria-label="Search launches">
+    </div>
+    <div class="launches" id="list"><article class="card skel"><i></i><i></i><i></i></article><article class="card skel"><i></i><i></i><i></i></article><article class="card skel"><i></i><i></i><i></i></article></div>
+    <p class="sample" id="sample" hidden>Sample launches shown: the launch API could not be reached.</p>
+  </div>
+</section>
+
+
+<style>
+.health{background:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.kpis div{background:var(--blue);color:#fff;border-radius:14px;padding:16px 18px}
+.kpis strong{display:block;font:700 clamp(26px,3vw,34px)/1 var(--head);font-variant-numeric:tabular-nums}
+.kpis span{font-size:13px;opacity:.8}
+.eps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.ep{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;display:grid;gap:14px}
+.ep-head{display:flex;justify-content:space-between;gap:12px;align-items:start}
+.ep h3{font-size:20px}.ep small{color:var(--dim);font:13px var(--mono)}
+.pill{font:700 12px/1 var(--mono);padding:7px 10px;border-radius:999px;white-space:nowrap}
+.pill.live{background:#1aa86a22;color:light-dark(#0f7a4c,#46d6a0)}.pill.cache{background:color-mix(in srgb,var(--sky) 18%,transparent);color:var(--sky)}
+.pill.fallback{background:#e5383b22;color:#e5383b}.pill.waiting{background:var(--line);color:var(--dim)}
+.ep dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0}
+.ep dt{font-size:12px;color:var(--dim)}.ep dd{margin:0;font:700 20px/1.2 var(--head);font-variant-numeric:tabular-nums}
+@media(max-width:480px){.ep dl{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.spark{display:flex;align-items:end;gap:3px;height:48px}
+.spark i{flex:0 0 calc(100% / 24 - 3px);border-radius:3px 3px 0 0;background:var(--blue);min-height:3px}
+.spark i.f{background:#e5383b;height:100%!important;opacity:.35}.spark i.c{background:var(--sky);opacity:.5}
+.ep .err{font:13px var(--mono);color:#e5383b;min-height:1.2em;margin:0}
+.ep-tools{display:flex;gap:10px;flex-wrap:wrap}
+button[aria-pressed=true]{background:#e5383b;border-color:#e5383b;color:#fff}
+</style>
+<section class="sec health" id="health">
+  <div class="wrap">
+    <div class="sec-head">
+      <div>
+        <h2>API health</h2>
+        <p>The dashboard watches its own requests: latency, success rate, retries with exponential backoff, a 10-minute cache for launches, and a fallback when everything fails. Flip the switch to see every error state without unplugging anything.</p>
+      </div>
+      <div class="ep-tools">
+        <button id="fail" aria-pressed="false">Simulate network failure</button>
+        <button id="refresh">Refresh launches</button>
+      </div>
+    </div>
+    <div class="kpis">
+      <div><strong id="k-req">0</strong><span>requests made</span></div>
+      <div><strong id="k-rate">–</strong><span>success rate</span></div>
+      <div><strong id="k-lat">–</strong><span>average latency</span></div>
+      <div><strong id="k-retry">0</strong><span>automatic retries</span></div>
+    </div>
+    <div class="eps" id="eps"></div>
+  </div>
+</section>
+
+<style>
+.behind{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.counters div{border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.counters strong{display:block;font:700 30px/1 var(--head);font-variant-numeric:tabular-nums}
+.counters span{font-size:13px;color:var(--dim)}
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#log{list-style:none;margin:0;padding:0;font:13.5px/1.45 var(--mono);max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+#log li{display:grid;grid-template-columns:62px 92px minmax(0,1fr);gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);align-items:start}
+#log li:first-child{animation:flash .8s}
+@keyframes flash{from{background:color-mix(in srgb,var(--orange) 15%,transparent)}}
+#log time{color:var(--dim)}
+#log .tag{text-align:center}
+.log-tools{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:600px){#log li{grid-template-columns:52px minmax(0,1fr)}#log li span:last-child{grid-column:1/-1}}
+</style>
+<section class="sec behind" id="behind">
+  <div class="wrap">
+    <div class="sec-head">
+      <div>
+        <h2>Behind the scenes, live</h2>
+        <p>Every line below is a real thing this page's JavaScript just did, tagged by where it ran: on the call stack, in a browser Web API, or as a queued task the event loop picked up.</p>
+      </div>
+      <div class="log-tools">
+        <button id="logpause">Pause log</button>
+        <button id="logclear">Clear</button>
+        <a href="visualizer.html"><button class="solid" tabindex="-1">Step through it slowly</button></a>
+      </div>
+    </div>
+    <div class="counters">
+      <div><strong id="c-fetch">0</strong><span>fetch() calls</span></div>
+      <div><strong id="c-macro">0</strong><span>timer callbacks run</span></div>
+      <div><strong id="c-micro">0</strong><span>promise continuations</span></div>
+      <div><strong id="c-frame">0</strong><span>animation frames drawn</span></div>
+    </div>
+    <div class="legend">
+      <span class="tag t-sync">SYNC</span><span class="tag t-event">EVENT</span><span class="tag t-web">WEB API</span><span class="tag t-micro">MICROTASK</span><span class="tag t-macro">MACROTASK</span><span class="tag t-error">ERROR</span>
+    </div>
+    <ol id="log" aria-live="off"></ol>
+  </div>
+</section>
+
+<style>
+.concepts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.concepts a{display:block;text-decoration:none;border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--panel)}
+.concepts a:hover{border-color:var(--orange)}
+.concepts b{font-family:var(--head);font-size:18px;display:block;margin-bottom:4px}
+.concepts span{color:var(--dim);font-size:14px}
+footer{padding:28px 0 40px;color:var(--dim);font-size:14px}
+</style>
+<section class="sec" id="learn">
+  <div class="wrap">
+    <div class="sec-head"><div><h2>Open the engine room</h2><p>Each card opens a hands-on demo: the step-by-step visualizer, or the JS Lab where you run the code yourself.</p></div></div>
+    <div class="concepts" id="concepts"></div>
+  </div>
+</section>
+<footer><div class="wrap">ISS position from wheretheiss.at · Launch schedule from The Space Devs Launch Library 2 · Map dots from the global-land-mask dataset.</div></footer>
+
+<script src="js/worldmap.js"></script>
+<script src="js/core.js"></script>
+<script src="js/dropdown.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

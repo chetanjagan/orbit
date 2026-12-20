@@ -1,0 +1,52 @@
+/* ORBIT — shared styles for the app (index.html) and the visualizer (visualizer.html) */
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#f4f5fb,#0a0c18);
+  --panel:light-dark(#ffffff,#12152a);
+  --line:light-dark(#dfe2f0,#262a48);
+  --ink:light-dark(#10122a,#eef0fb);
+  --dim:light-dark(#5a5f80,#9aa0c4);
+  --blue:#1f2bd6;          /* dominant: ultramarine field */
+  --blue-ink:#ffffff;
+  --orange:#ff5a1f;        /* sharp accent: the ISS / "now" */
+  --mint:light-dark(#0f8a5f,#46d6a0);   /* microtasks */
+  --violet:light-dark(#6a3fd6,#a98bff); /* macrotasks */
+  --sky:light-dark(#0a6fb8,#5cc0ff);    /* web APIs */
+  --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  --head:'Space Grotesk',system-ui,sans-serif;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--head);line-height:1.05;margin:0}
+a{color:inherit}
+code,pre{font-family:var(--mono)}
+pre,.scroll{overflow-x:auto}
+button{font:600 15px/1 Inter,system-ui,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+button.solid{background:var(--orange);border-color:var(--orange);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+.tag{display:inline-block;font:600 12px/1 var(--mono);padding:5px 8px;border-radius:6px;white-space:nowrap}
+.t-sync{background:light-dark(#e7e8f3,#262a48);color:var(--ink)}
+.t-web{background:color-mix(in srgb,var(--sky) 18%,transparent);color:var(--sky)}
+.t-micro{background:color-mix(in srgb,var(--mint) 18%,transparent);color:var(--mint)}
+.t-macro{background:color-mix(in srgb,var(--violet) 18%,transparent);color:var(--violet)}
+.t-event{background:color-mix(in srgb,var(--orange) 18%,transparent);color:var(--orange)}
+.t-error{background:#e5383b22;color:#e5383b}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- Accessible dropdown (js/dropdown.js) ---------- */
+.dd{position:relative;display:inline-flex;align-items:center;gap:10px}
+.dd-label{font-size:14px}
+.dd-btn{display:inline-flex;align-items:center;gap:10px;justify-content:space-between;min-width:120px;background:var(--panel);color:var(--ink);border:1.5px solid var(--line);font-size:16px}
+.dd-caret{transition:transform .2s}
+.dd-btn[aria-expanded=true] .dd-caret{transform:rotate(180deg)}
+.dd-list{position:absolute;z-index:20;top:calc(100% + 6px);right:0;min-width:100%;max-height:260px;overflow:auto;margin:0;padding:6px;list-style:none;background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:14px;box-shadow:0 12px 32px #0a0c1840}
+.dd-list:focus{outline:3px solid var(--orange);outline-offset:2px}
+.dd-list li{padding:10px 14px 10px 32px;border-radius:9px;cursor:pointer;position:relative;white-space:nowrap;min-height:44px;display:flex;align-items:center}
+.dd-list li.active{background:color-mix(in srgb,var(--blue) 14%,transparent)}
+.dd-list li[aria-selected=true]::before{content:'✓';position:absolute;left:11px;color:var(--orange);font-weight:700}
+.dd.on-blue .dd-label{color:#fff;opacity:.85}
+.dd.on-blue .dd-btn{background:transparent;color:#fff;border-color:#fff}
